@@ -4,27 +4,40 @@ const ExceptionMessages = require('../util/exceptionMessages')
 const _ = {
   map: require('lodash/map'),
   uniqBy: require('lodash/uniqBy'),
-  sortBy: require('lodash/sortBy')
+  sortBy: require('lodash/sortBy'),
 }
 
 const Radar = function () {
-  var self, quadrants, blipNumber, addingQuadrant, alternatives, currentSheetName
+  const config = require('../config')
+  const featureToggles = config().featureToggles
+
+  let self, quadrants, blipNumber, addingQuadrant, alternatives, currentSheetName, rings
 
   blipNumber = 0
   addingQuadrant = 0
-  quadrants = [
-    { order: 'first', startAngle: 90 },
-    { order: 'second', startAngle: 0 },
-    { order: 'third', startAngle: -90 },
-    { order: 'fourth', startAngle: -180 }
-  ]
+  quadrants = featureToggles.UIRefresh2022
+    ? [
+        { order: 'first', startAngle: 0 },
+        { order: 'second', startAngle: -90 },
+        { order: 'third', startAngle: 90 },
+        { order: 'fourth', startAngle: -180 },
+      ]
+    : [
+        { order: 'first', startAngle: 90 },
+        { order: 'second', startAngle: 0 },
+        { order: 'third', startAngle: -90 },
+        { order: 'fourth', startAngle: -180 },
+      ]
   alternatives = []
   currentSheetName = ''
   self = {}
+  rings = {}
 
-  function setNumbers (blips) {
+  function setNumbers(blips) {
     blips.forEach(function (blip) {
-      blip.setNumber(++blipNumber)
+      ++blipNumber
+      blip.setBlipText(blipNumber)
+      blip.setId(blipNumber)
     })
   }
 
@@ -52,27 +65,42 @@ const Radar = function () {
     setNumbers(quadrant.blips())
     addingQuadrant++
   }
+  self.addRings = function (allRings) {
+    rings = allRings
+  }
 
-  function allQuadrants () {
-    if (addingQuadrant < 4) { throw new MalformedDataError(ExceptionMessages.LESS_THAN_FOUR_QUADRANTS) }
+  function allQuadrants() {
+    if (addingQuadrant < 4) {
+      throw new MalformedDataError(ExceptionMessages.LESS_THAN_FOUR_QUADRANTS)
+    }
 
     return _.map(quadrants, 'quadrant')
   }
 
-  function allBlips () {
+  function allBlips() {
     return allQuadrants().reduce(function (blips, quadrant) {
       return blips.concat(quadrant.blips())
     }, [])
   }
 
   self.rings = function () {
-    return _.sortBy(_.map(_.uniqBy(allBlips(), function (blip) {
-      return blip.ring().name()
-    }), function (blip) {
-      return blip.ring()
-    }), function (ring) {
-      return ring.order()
-    })
+    if (featureToggles.UIRefresh2022) {
+      return rings
+    }
+
+    return _.sortBy(
+      _.map(
+        _.uniqBy(allBlips(), function (blip) {
+          return blip.ring().name()
+        }),
+        function (blip) {
+          return blip.ring()
+        },
+      ),
+      function (ring) {
+        return ring.order()
+      },
+    )
   }
 
   self.quadrants = function () {
